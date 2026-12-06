@@ -1,0 +1,19 @@
+name: Feature Request / Architecture Proposal
+description: Suggest an improvement, configuration option, or platform backend (e.g., macOS)
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: Describe the feature or improvement you'd like to propose.
+    validations:
+      required: true
+  - type: textarea
+    id: rationale
+    attributes:
+      label: Motivation & Security Impact
+      description: Why is this useful, and how does it preserve tamper-resistance for non-admin accounts?
+    validations:
+      required: false

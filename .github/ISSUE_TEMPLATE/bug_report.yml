@@ -1,0 +1,35 @@
+name: Bug Report
+description: Report a bug or reproducible issue in breakguard
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue! For security/bypass vulnerabilities, please use GitHub Security Advisories instead of a public Issue.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What happened vs. what you expected?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: How can this be reproduced?
+      placeholder: |
+        1. Install breakguard for a non-admin user
+        2. Sign in and wait / lock / unlock
+        3. See unexpected behavior '...'
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS version, Rust version, display scaling / multi-monitor setup, locale, etc.
+      placeholder: "Windows 11 24H2 / Rust 1.100.0 / 150% DPI / ja-JP"
+    validations:
+      required: false

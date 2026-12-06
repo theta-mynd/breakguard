@@ -1,0 +1,23 @@
+# Secrets & Credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Git Worktrees
+.worktrees/

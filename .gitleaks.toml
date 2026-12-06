@@ -1,0 +1,4 @@
+title = "breakguard gitleaks config"
+
+[extend]
+useDefault = true

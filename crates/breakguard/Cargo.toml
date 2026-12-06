@@ -1,0 +1,15 @@
+[package]
+name = "breakguard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Parental screen-time break enforcer CLI and daemon."
+
+[dependencies]
+breakguard-core = { path = "../breakguard-core" }
+clap.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+breakguard-win = { path = "../breakguard-win" }

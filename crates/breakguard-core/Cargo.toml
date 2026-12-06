@@ -1,0 +1,15 @@
+[package]
+name = "breakguard-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "OS-independent screen-time state machine, configuration, local-time formatting, and i18n for breakguard."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+chrono.workspace = true
+thiserror.workspace = true
