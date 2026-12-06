@@ -1,0 +1,150 @@
+name: Release Assets
+
+# Builds and attaches the versioned Windows x64 binary zip, its `.sha256` checksum, and
+# `scripts/install.ps1` to a published GitHub Release.
+#
+# `release: published` does not fire for releases created with the workflow `GITHUB_TOKEN`; run
+# this workflow manually (`gh workflow run release-assets.yml -f tag=vX.Y.Z`) in that case.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to build and upload the assets for (e.g. v0.1.0)"
+        required: true
+        type: string
+      overwrite:
+        description: "Replace existing release assets (--clobber); changes checksums for pinned consumers"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-assets-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  windows-binary:
+    name: Build & Upload Windows x64 Release Assets
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Validate release tag
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') {
+            Write-Error "The release tag '$($env:RELEASE_TAG)' is not of the form vMAJOR.MINOR.PATCH."
+            exit 1
+          }
+
+      - name: Checkout release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+
+      - name: Verify Cargo workspace version matches tag
+        run: |
+          $tagNoV = $env:RELEASE_TAG.TrimStart('v')
+          $coreVer = $tagNoV.Split('-')[0]
+          $cargoToml = Get-Content -Raw -Path Cargo.toml
+          if ($cargoToml -notmatch '(?ms)\[workspace\.package\][^\[]*?version\s*=\s*"([^"]+)"') {
+            Write-Error "Could not locate [workspace.package] version in Cargo.toml"
+            exit 1
+          }
+          $manifestVer = $Matches[1]
+          if ($manifestVer -ne $coreVer) {
+            Write-Error "Cargo.toml version ($manifestVer) does not match tag ($coreVer)."
+            exit 1
+          }
+          Write-Host "Verified Cargo.toml version $manifestVer matches tag $($env:RELEASE_TAG)."
+
+      - name: Install Rust Toolchain
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: "1.100.1"
+
+      - name: Cache Cargo Dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Run Workspace Tests
+        run: cargo test --workspace --locked
+
+      - name: Build Release Binary
+        run: cargo build --release --locked
+
+      - name: Package Windows Zip and SHA-256
+        run: |
+          $zipName = "breakguard-$($env:RELEASE_TAG)-x86_64-pc-windows-msvc.zip"
+          $distDir = Join-Path $PWD "dist"
+          $stageDir = Join-Path $distDir "staging"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          Copy-Item -Path "target\release\breakguard.exe" -Destination (Join-Path $stageDir "breakguard.exe")
+          Copy-Item -Path "LICENSE" -Destination (Join-Path $stageDir "LICENSE")
+          Copy-Item -Path "README.md" -Destination (Join-Path $stageDir "README.md")
+
+          $zipPath = Join-Path $distDir $zipName
+          Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $zipPath -CompressionLevel Optimal -Force
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $shaContent = "$hash  $zipName`n"
+          [System.IO.File]::WriteAllText("$zipPath.sha256", $shaContent, [System.Text.UTF8Encoding]::new($false))
+
+          Write-Host "Created $zipName (SHA256: $hash)"
+
+      - name: Verify Checksum and Extracted Binary
+        run: |
+          $zipName = "breakguard-$($env:RELEASE_TAG)-x86_64-pc-windows-msvc.zip"
+          $zipPath = Join-Path $PWD "dist\$zipName"
+          $shaLine = (Get-Content -Path "$zipPath.sha256" -Raw).Trim()
+          $expectedHash = ($shaLine -split '\s+')[0].ToLowerInvariant()
+          $actualHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($expectedHash -ne $actualHash) {
+            Write-Error "Checksum mismatch: expected $expectedHash, got $actualHash"
+            exit 1
+          }
+
+          $verifyDir = Join-Path $PWD "dist\verify"
+          Expand-Archive -Path $zipPath -DestinationPath $verifyDir -Force
+          $exe = Join-Path $verifyDir "breakguard.exe"
+          $verOut = & $exe --version
+          if ($LASTEXITCODE -ne 0) {
+            Write-Error "breakguard.exe --version failed with exit code $LASTEXITCODE"
+            exit 1
+          }
+          Write-Host "Smoke check output: $verOut"
+
+      - name: Upload Assets to Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OVERWRITE_ASSETS: ${{ github.event_name == 'workflow_dispatch' && inputs.overwrite }}
+        run: |
+          $zipName = "breakguard-$($env:RELEASE_TAG)-x86_64-pc-windows-msvc.zip"
+          $zipPath = Join-Path $PWD "dist\$zipName"
+          $shaPath = "$zipPath.sha256"
+          $installerPath = Join-Path $PWD "scripts\install.ps1"
+
+          $uploadArgs = @(
+            "release", "upload", $env:RELEASE_TAG,
+            $zipPath, $shaPath, $installerPath,
+            "--repo", $env:GITHUB_REPOSITORY
+          )
+          if ($env:OVERWRITE_ASSETS -eq "true") {
+            $uploadArgs += "--clobber"
+          }
+          & gh @uploadArgs
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
