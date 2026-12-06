@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-07
+
+### Added
+- Automatic Windows system Light/Dark theme support for the fullscreen break overlay (`HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize\AppsUseLightTheme`) with live `WM_SETTINGCHANGE` theme updates (`#5`).
+
 ## [0.1.0] - 2026-12-07
 
 Initial release of **breakguard** for Windows 11+.

@@ -26,6 +26,7 @@ A cross-platform parental screen-time break enforcer built in **Rust** — enfor
 - **Native Notifications & System Tray:**
   - Displays native notifications on session start (`Available until HH:mm`) and pre-lock warnings (`3 min` / `1 min`), plus a persistent tray icon showing remaining time at a glance.
   - Auto-detects Windows UI language (`English` / `日本語`), or can be pinned in `config.toml`.
+  - Automatically adapts the break overlay and native notifications to the Windows Light / Dark system theme.
 
 ---
 
@@ -50,7 +51,7 @@ irm https://github.com/theta-mynd/breakguard/releases/latest/download/install.ps
 
 #### Option B: Manual Download from GitHub Releases
 
-1. Download `breakguard-v0.1.0-x86_64-pc-windows-msvc.zip` (and optional `.sha256`) from [GitHub Releases](https://github.com/theta-mynd/breakguard/releases/latest).
+1. Download `breakguard-v0.1.1-x86_64-pc-windows-msvc.zip` (and optional `.sha256`) from [GitHub Releases](https://github.com/theta-mynd/breakguard/releases/latest).
 2. Extract `breakguard.exe` into a folder on your PC (e.g. `C:\Tools\breakguard\`).
 
 ### 2. Preview the Break Overlay Safely (No Admin / No Install)

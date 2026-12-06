@@ -2,7 +2,9 @@ use crate::paths::Result;
 use crate::users::detect_os_language;
 use breakguard_core::{Language, Messages, ResolvedLanguage, format_local_hhmm};
 use std::cell::RefCell;
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{
+    COLORREF, ERROR_SUCCESS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleBitmap,
     CreateCompatibleDC, CreateFontW, CreatePen, CreateSolidBrush, DEFAULT_CHARSET, DT_CENTER,
@@ -12,6 +14,7 @@ use windows::Win32::Graphics::Gdi::{
     SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow, SetProcessDpiAwarenessContext,
@@ -28,22 +31,94 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SWP_NOMOVE, SWP_NOSIZE, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
     SetWindowPos, SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL,
     WM_CLOSE, WM_CREATE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-    WM_PAINT, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
-    WS_VISIBLE,
+    WM_PAINT, WM_SETTINGCHANGE, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::{BOOL, HSTRING, PCWSTR};
 
 const TIMER_COUNTDOWN_ID: usize = 1;
 const TIMER_TOPMOST_ID: usize = 2;
 
-const COLOR_BG: COLORREF = COLORREF(0x002A_170F); // #0F172A in 0x00BBGGRR
-const COLOR_CARD: COLORREF = COLORREF(0x003B_291E); // #1E293B
-const COLOR_BORDER: COLORREF = COLORREF(0x0055_4133); // #334155
-const COLOR_TEXT: COLORREF = COLORREF(0x00FC_FAF8); // #F8FAFC
-const COLOR_MUTED: COLORREF = COLORREF(0x00E1_D5CB); // #CBD5E1
-const COLOR_ACCENT: COLORREF = COLORREF(0x00F6_823B); // #3B82F6
-const COLOR_BTN: COLORREF = COLORREF(0x00EB_6325); // #2563EB
-const COLOR_BTN_HOVER: COLORREF = COLORREF(0x00F6_823B); // #3B82F6
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OverlayTheme {
+    Dark,
+    Light,
+}
+
+impl OverlayTheme {
+    fn from_apps_use_light_theme(reg_value: Option<u32>) -> Self {
+        match reg_value {
+            Some(1) => Self::Light,
+            _ => Self::Dark,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OverlayPalette {
+    bg: COLORREF,
+    card: COLORREF,
+    border: COLORREF,
+    text: COLORREF,
+    muted: COLORREF,
+    accent: COLORREF,
+    btn: COLORREF,
+    btn_hover: COLORREF,
+    btn_text: COLORREF,
+}
+
+impl OverlayPalette {
+    fn for_theme(theme: OverlayTheme) -> Self {
+        match theme {
+            OverlayTheme::Dark => Self {
+                bg: COLORREF(0x002A_170F),        // #0F172A
+                card: COLORREF(0x003B_291E),      // #1E293B
+                border: COLORREF(0x0055_4133),    // #334155
+                text: COLORREF(0x00FC_FAF8),      // #F8FAFC
+                muted: COLORREF(0x00E1_D5CB),     // #CBD5E1
+                accent: COLORREF(0x00F6_823B),    // #3B82F6
+                btn: COLORREF(0x00EB_6325),       // #2563EB
+                btn_hover: COLORREF(0x00F6_823B), // #3B82F6
+                btn_text: COLORREF(0x00FC_FAF8),  // #F8FAFC
+            },
+            OverlayTheme::Light => Self {
+                bg: COLORREF(0x00F9_F5F1),        // #F1F5F9
+                card: COLORREF(0x00FF_FFFF),      // #FFFFFF
+                border: COLORREF(0x00E1_D5CB),    // #CBD5E1
+                text: COLORREF(0x002A_170F),      // #0F172A
+                muted: COLORREF(0x0069_5547),     // #475569
+                accent: COLORREF(0x00EB_6325),    // #2563EB
+                btn: COLORREF(0x00EB_6325),       // #2563EB
+                btn_hover: COLORREF(0x00D8_4E1D), // #1D4ED8
+                btn_text: COLORREF(0x00FF_FFFF),  // #FFFFFF
+            },
+        }
+    }
+}
+
+fn detect_system_theme() -> OverlayTheme {
+    let subkey = HSTRING::from(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+    let value_name = HSTRING::from("AppsUseLightTheme");
+    let mut data: u32 = 0;
+    let mut size = u32::try_from(std::mem::size_of::<u32>()).unwrap_or(4);
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &subkey,
+            &value_name,
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut data).cast()),
+            Some(&raw mut size),
+        )
+    };
+    let val = if status == ERROR_SUCCESS {
+        Some(data)
+    } else {
+        None
+    };
+    OverlayTheme::from_apps_use_light_theme(val)
+}
 
 #[derive(Clone, Copy)]
 struct MonitorRect {
@@ -55,6 +130,7 @@ struct OverlayState {
     until_hhmm: String,
     remaining_secs: u32,
     messages: Messages,
+    palette: OverlayPalette,
     preview: bool,
     button_rect: RECT,
     button_hovered: bool,
@@ -208,7 +284,11 @@ fn paint_overlay(hwnd: HWND, is_primary: bool) {
     let mem_bmp = unsafe { CreateCompatibleBitmap(hdc, width, height) };
     let old_bmp = unsafe { SelectObject(mem_dc, mem_bmp.into()) };
 
-    let bg_brush = unsafe { CreateSolidBrush(COLOR_BG) };
+    let palette = OVERLAY_STATE
+        .with(|cell| cell.borrow().as_ref().map(|s| s.palette))
+        .unwrap_or_else(|| OverlayPalette::for_theme(OverlayTheme::Dark));
+
+    let bg_brush = unsafe { CreateSolidBrush(palette.bg) };
     unsafe {
         FillRect(mem_dc, &client, bg_brush);
         let _ = DeleteObject(bg_brush.into());
@@ -227,8 +307,8 @@ fn paint_overlay(hwnd: HWND, is_primary: bool) {
             bottom: card_top + card_h,
         };
 
-        let card_brush = unsafe { CreateSolidBrush(COLOR_CARD) };
-        let border_pen = unsafe { CreatePen(PS_SOLID, scaled_px(2, dpi).max(1), COLOR_BORDER) };
+        let card_brush = unsafe { CreateSolidBrush(palette.card) };
+        let border_pen = unsafe { CreatePen(PS_SOLID, scaled_px(2, dpi).max(1), palette.border) };
         let old_brush = unsafe { SelectObject(mem_dc, card_brush.into()) };
         let old_pen = unsafe { SelectObject(mem_dc, border_pen.into()) };
         let radius = scaled_px(20, dpi);
@@ -280,7 +360,7 @@ fn paint_overlay(hwnd: HWND, is_primary: bool) {
                 heading_rect,
                 messages.overlay_heading(),
                 heading_font,
-                COLOR_ACCENT,
+                palette.accent,
                 false,
             );
 
@@ -295,7 +375,7 @@ fn paint_overlay(hwnd: HWND, is_primary: bool) {
                 body_rect,
                 &messages.overlay_body(&until_hhmm),
                 body_font,
-                COLOR_TEXT,
+                palette.text,
                 true,
             );
 
@@ -310,7 +390,7 @@ fn paint_overlay(hwnd: HWND, is_primary: bool) {
                 countdown_rect,
                 &messages.overlay_countdown(remaining_secs),
                 sub_font,
-                COLOR_MUTED,
+                palette.muted,
                 false,
             );
 
@@ -331,7 +411,11 @@ fn paint_overlay(hwnd: HWND, is_primary: bool) {
                 }
             });
 
-            let btn_color = if hovered { COLOR_BTN_HOVER } else { COLOR_BTN };
+            let btn_color = if hovered {
+                palette.btn_hover
+            } else {
+                palette.btn
+            };
             let btn_brush = unsafe { CreateSolidBrush(btn_color) };
             let btn_pen = unsafe { CreatePen(PS_SOLID, 1, btn_color) };
             let old_b = unsafe { SelectObject(mem_dc, btn_brush.into()) };
@@ -357,7 +441,7 @@ fn paint_overlay(hwnd: HWND, is_primary: bool) {
                 btn_rect,
                 messages.overlay_lock_now_button(),
                 btn_font,
-                COLOR_TEXT,
+                palette.btn_text,
                 false,
             );
 
@@ -373,7 +457,7 @@ fn paint_overlay(hwnd: HWND, is_primary: bool) {
                     hint_rect,
                     messages.overlay_preview_hint(),
                     sub_font,
-                    COLOR_MUTED,
+                    palette.muted,
                     false,
                 );
             }
@@ -525,6 +609,24 @@ unsafe extern "system" fn overlay_wnd_proc(
             }
             LRESULT(0)
         }
+        WM_SETTINGCHANGE => {
+            let new_palette = OverlayPalette::for_theme(detect_system_theme());
+            let hwnds = OVERLAY_STATE.with(|cell| {
+                let mut borrow = cell.borrow_mut();
+                if let Some(s) = borrow.as_mut() {
+                    s.palette = new_palette;
+                    s.all_hwnds.clone()
+                } else {
+                    Vec::new()
+                }
+            });
+            for w in hwnds {
+                unsafe {
+                    let _ = InvalidateRect(Some(w), None, false);
+                }
+            }
+            LRESULT(0)
+        }
         WM_SYSCOMMAND => {
             let cmd = (wparam.0 as u32) & 0xFFF0;
             let preview = OVERLAY_STATE.with(|c| c.borrow().as_ref().is_some_and(|s| s.preview));
@@ -593,11 +695,13 @@ pub fn run_overlay(until_epoch: i64, seconds: u32, lang: Language, preview: bool
         RegisterClassW(&raw const wc);
     }
 
+    let initial_palette = OverlayPalette::for_theme(detect_system_theme());
     OVERLAY_STATE.with(|cell| {
         *cell.borrow_mut() = Some(OverlayState {
             until_hhmm,
             remaining_secs: seconds.max(1),
             messages,
+            palette: initial_palette,
             preview,
             button_rect: RECT::default(),
             button_hovered: false,
@@ -684,4 +788,37 @@ pub fn run_overlay(until_epoch: i64, seconds: u32, lang: Language, preview: bool
     });
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_windows_apps_use_light_theme_registry_values() {
+        assert_eq!(
+            OverlayTheme::from_apps_use_light_theme(Some(1)),
+            OverlayTheme::Light
+        );
+        assert_eq!(
+            OverlayTheme::from_apps_use_light_theme(Some(0)),
+            OverlayTheme::Dark
+        );
+        assert_eq!(
+            OverlayTheme::from_apps_use_light_theme(None),
+            OverlayTheme::Dark
+        );
+    }
+
+    #[test]
+    fn palettes_differ_between_light_and_dark_themes() {
+        let dark = OverlayPalette::for_theme(OverlayTheme::Dark);
+        let light = OverlayPalette::for_theme(OverlayTheme::Light);
+
+        assert_ne!(dark.bg, light.bg);
+        assert_ne!(dark.card, light.card);
+        assert_ne!(dark.text, light.text);
+        assert_ne!(dark.bg, dark.text);
+        assert_ne!(light.bg, light.text);
+    }
 }
