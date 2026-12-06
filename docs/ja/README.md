@@ -26,6 +26,7 @@
 - **ネイティブ通知 ＆ タスクトレイ常駐:**
   - サインイン時の利用終了時刻通知や予告通知に加え、タスクトレイのアイコンからいつでも「`HH:mm` まで利用可能（残り X 分）」を確認できます。
   - 表示言語は OS の UI 言語（日本語 / 英語）を自動判別します（設定ファイルで固定も可能）。
+  - 休憩オーバーレイとネイティブ通知は、Windows のシステム設定（ライト / ダークモード）に自動で追従します。
 
 ---
 
@@ -50,7 +51,7 @@ irm https://github.com/theta-mynd/breakguard/releases/latest/download/install.ps
 
 #### 方法 B: GitHub Releases から Zip を手動ダウンロード
 
-1. [GitHub Releases](https://github.com/theta-mynd/breakguard/releases/latest) から `breakguard-v0.1.0-x86_64-pc-windows-msvc.zip`（および必要に応じて `.sha256`）をダウンロードします。
+1. [GitHub Releases](https://github.com/theta-mynd/breakguard/releases/latest) から `breakguard-v0.1.1-x86_64-pc-windows-msvc.zip`（および必要に応じて `.sha256`）をダウンロードします。
 2. 任意のフォルダー（例: `C:\Tools\breakguard\`）へ `breakguard.exe` を展開します。
 
 ### 2. 休憩オーバーレイのプレビュー確認（管理者権限不要・ロックなし）
