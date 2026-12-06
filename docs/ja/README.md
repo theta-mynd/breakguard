@@ -31,30 +31,42 @@
 
 ## クイックスタート（Windows 11 以降）
 
-### 1. ビルド
+### 1. ダウンロード / インストール
 
-Rust（`1.85+`、`1.100.0` で検証済み）が必要です。
+#### 方法 A: PowerShell ワンライナーインストーラー（推奨）
+
+最新の GitHub Release から SHA-256 検証付きで `breakguard.exe` を取得し、`PATH` に追加します：
 
 ```powershell
-cargo build --release
+irm https://github.com/theta-mynd/breakguard/releases/latest/download/install.ps1 | iex
 ```
 
-単一バイナリ `target\release\breakguard.exe` が生成されます。
+**管理者として実行** した PowerShell で対象ユーザーを指定して一括セットアップする場合：
+
+```powershell
+$env:BREAKGUARD_USER = "<子どもアカウント名>"
+irm https://github.com/theta-mynd/breakguard/releases/latest/download/install.ps1 | iex
+```
+
+#### 方法 B: GitHub Releases から Zip を手動ダウンロード
+
+1. [GitHub Releases](https://github.com/theta-mynd/breakguard/releases/latest) から `breakguard-v0.1.0-x86_64-pc-windows-msvc.zip`（および必要に応じて `.sha256`）をダウンロードします。
+2. 任意のフォルダー（例: `C:\Tools\breakguard\`）へ `breakguard.exe` を展開します。
 
 ### 2. 休憩オーバーレイのプレビュー確認（管理者権限不要・ロックなし）
 
 ```powershell
-.\target\release\breakguard.exe overlay --until-epoch 1796569200 --seconds 7 --preview
+breakguard overlay --until-epoch ([DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds()) --seconds 7 --preview
 ```
 
 `--preview` モードでは `Esc` キーでいつでも安全に閉じることができます。
 
 ### 3. 管理者として対象アカウントへ設置（管理者 PowerShell）
 
-**管理者として実行** した PowerShell で以下を実行します：
+方法 A（`BREAKGUARD_USER` なし）または方法 B でバイナリのみ配置した場合は、**管理者として実行** した PowerShell で以下を実行します：
 
 ```powershell
-.\target\release\breakguard.exe install --user "<子どもアカウント名>"
+breakguard install --user "<子どもアカウント名>"
 ```
 
 実行内容：
@@ -121,13 +133,18 @@ crates/
 
 ---
 
-## 開発・テスト
+## 開発・ビルド・テスト
+
+Rust（`1.85+`、`1.100.0` で検証済み）が必要です：
 
 ```powershell
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo build --release --locked
 ```
+
+単一バイナリは `target\release\breakguard.exe` に生成されます。
 
 ---
 

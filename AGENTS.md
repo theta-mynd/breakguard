@@ -49,4 +49,18 @@ Before committing or marking work complete:
 1. `cargo fmt --all -- --check`
 2. `cargo clippy --workspace --all-targets -- -D warnings`
 3. `cargo test --workspace`
-4. `cargo build --release` (on Windows)
+4. `cargo build --release --locked` (on Windows)
+
+---
+
+## 6. Release Policy
+
+- **Versioning (SemVer `vMAJOR.MINOR.PATCH`):**
+  - During `v0.x.y`, bump **MINOR** for new platform backends (e.g., macOS support) or major feature additions, and bump **PATCH** for bug fixes, dependency updates, and documentation improvements.
+- **Manifest Version:** Before tagging `vX.Y.Z`, align `version` under `[workspace.package]` in `Cargo.toml` to `X.Y.Z` and update `CHANGELOG.md` in [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
+- **Release Procedure:**
+  1. Open a dedicated release-preparation Issue & Draft PR to synchronize `Cargo.toml` / `CHANGELOG.md` (and any installer/docs updates).
+  2. Verify all required CI checks (`CI` on Windows/Ubuntu/macOS and `Secret Scan`) pass on `main` after merging.
+  3. Create and push an **annotated tag** on the merged `main` commit (`git tag -a vX.Y.Z -m "Release vX.Y.Z" && git push origin vX.Y.Z`).
+  4. Publish the GitHub Release (`gh release create vX.Y.Z`) summarizing the `CHANGELOG.md` entry.
+  5. Confirm that `Release Assets` (`.github/workflows/release-assets.yml`, triggered by the published Release) attached `breakguard-vX.Y.Z-x86_64-pc-windows-msvc.zip`, its `.sha256` file, and `install.ps1` (`gh release view vX.Y.Z --json assets`). If the run failed or did not start (e.g., when created with a workflow `GITHUB_TOKEN`), re-run it with `gh workflow run release-assets.yml -f tag=vX.Y.Z` (pass `-f overwrite=true` only when intentionally replacing existing assets).

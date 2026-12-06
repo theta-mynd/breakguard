@@ -31,30 +31,42 @@ A cross-platform parental screen-time break enforcer built in **Rust** — enfor
 
 ## Quick Start (Windows 11+)
 
-### 1. Build from Source
+### 1. Download / Install
 
-Requires Rust (`1.85+` / tested on `1.100.0`).
+#### Option A: One-Line PowerShell Installer (Recommended)
+
+Install `breakguard.exe` from the latest verified GitHub Release and add it to `PATH`:
 
 ```powershell
-cargo build --release
+irm https://github.com/theta-mynd/breakguard/releases/latest/download/install.ps1 | iex
 ```
 
-The single binary is produced at `target\release\breakguard.exe`.
+Or download and immediately install the Windows Service for a non-administrator child account in **Administrator PowerShell**:
+
+```powershell
+$env:BREAKGUARD_USER = "<child-username>"
+irm https://github.com/theta-mynd/breakguard/releases/latest/download/install.ps1 | iex
+```
+
+#### Option B: Manual Download from GitHub Releases
+
+1. Download `breakguard-v0.1.0-x86_64-pc-windows-msvc.zip` (and optional `.sha256`) from [GitHub Releases](https://github.com/theta-mynd/breakguard/releases/latest).
+2. Extract `breakguard.exe` into a folder on your PC (e.g. `C:\Tools\breakguard\`).
 
 ### 2. Preview the Break Overlay Safely (No Admin / No Install)
 
 ```powershell
-.\target\release\breakguard.exe overlay --until-epoch 1796569200 --seconds 7 --preview
+breakguard overlay --until-epoch ([DateTimeOffset]::UtcNow.AddMinutes(10).ToUnixTimeSeconds()) --seconds 7 --preview
 ```
 
 In `--preview` mode, pressing `Esc` closes the preview without locking your screen.
 
 ### 3. Install & Register a Non-Administrator Account (Elevated Administrator PowerShell)
 
-Run PowerShell **as Administrator**:
+If you installed the binary with Option A (without `BREAKGUARD_USER`) or Option B, run PowerShell **as Administrator**:
 
 ```powershell
-.\target\release\breakguard.exe install --user "<child-username>"
+breakguard install --user "<child-username>"
 ```
 
 This command:
@@ -123,11 +135,16 @@ See [ADR-0001: BreakGuard Architecture](./docs/adr/0001-breakguard-architecture.
 
 ## Development & Testing
 
+Requires Rust (`1.85+` / tested on `1.100.0`):
+
 ```powershell
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+cargo build --release --locked
 ```
+
+The single binary is produced at `target\release\breakguard.exe`.
 
 ---
 
